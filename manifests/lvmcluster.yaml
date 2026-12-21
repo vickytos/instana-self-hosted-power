@@ -1,0 +1,20 @@
+# LVMCluster para LVM Storage (LVMS) sobre un LUN SAN multipath.
+# Reemplaza <WWID_DISCO_DATOS> por el WWID del disco (ls /dev/mapper en el nodo).
+apiVersion: lvm.topolvm.io/v1alpha1
+kind: LVMCluster
+metadata:
+  name: lvmcluster
+  namespace: openshift-lvm-storage
+spec:
+  storage:
+    deviceClasses:
+    - name: vg1
+      default: true               # StorageClass lvms-vg1 como predeterminada
+      fstype: xfs
+      deviceSelector:
+        paths:
+        - /dev/mapper/<WWID_DISCO_DATOS>   # ruta multipath explícita (no los sdX)
+      thinPoolConfig:
+        name: thin-pool-1
+        sizePercent: 90
+        overprovisionRatio: 10

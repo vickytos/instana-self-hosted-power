@@ -1,0 +1,14 @@
+# ---- Secretos: NUNCA subir ----
+config.env
+**/unit/custom-values.yaml
+auth/
+*pull-secret*
+*kubeconfig*
+*kubeadmin-password*
+*.pem
+*.key
+*_rsa
+*_ed25519
+
+# macOS
+.DS_Store

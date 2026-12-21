@@ -1,0 +1,44 @@
+# Prueba de rendimiento del disco (IOPS, MB/s, latencia de fsync) sobre lvms-vg1.
+# Antes:  oc new-project prueba-fio
+#         oc adm policy add-scc-to-user anyuid -z default -n prueba-fio
+# Ver:    oc logs -f fio -n prueba-fio
+# Limpiar: oc delete project prueba-fio && oc project default
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-fio
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fio
+spec:
+  restartPolicy: Never
+  containers:
+  - name: fio
+    image: quay.io/fedora/fedora:latest
+    command: ["bash","-c"]
+    args:
+    - |
+      dnf -y -q install fio >/dev/null 2>&1 && cd /datos
+      COMUN="--filename=prueba.dat --size=8G --direct=1 --ioengine=libaio --time_based --runtime=60 --group_reporting"
+      echo "### 0) Preparando archivo"; fio --name=prep --filename=prueba.dat --size=8G --rw=write --bs=1M --direct=1 --ioengine=libaio | grep -E "write:"
+      echo "### 1) Lectura aleatoria 4K";   fio --name=rr --rw=randread  --bs=4k --iodepth=32 --numjobs=4 $COMUN | grep -E "read:"
+      echo "### 2) Escritura aleatoria 4K"; fio --name=rw --rw=randwrite --bs=4k --iodepth=32 --numjobs=4 $COMUN | grep -E "write:"
+      echo "### 3) Mixta 70/30 4K";         fio --name=mx --rw=randrw --rwmixread=70 --bs=4k --iodepth=32 --numjobs=4 $COMUN | grep -E "read:|write:"
+      echo "### 4) Lectura secuencial 1M";  fio --name=sr --rw=read  --bs=1M --iodepth=16 $COMUN | grep -E "read:"
+      echo "### 5) Escritura secuencial 1M";fio --name=sw --rw=write --bs=1M --iodepth=16 $COMUN | grep -E "write:"
+      echo "### 6) fsync (estilo etcd/Kafka)"; fio --name=fsync --filename=fsync.dat --rw=write --ioengine=sync --fdatasync=1 --bs=2300 --size=22m | grep -A8 "sync percentiles"
+      echo "### FIN"
+    volumeMounts:
+    - name: datos
+      mountPath: /datos
+  volumes:
+  - name: datos
+    persistentVolumeClaim:
+      claimName: pvc-fio
