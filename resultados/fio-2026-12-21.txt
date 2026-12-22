@@ -1,0 +1,28 @@
+# Salida cruda de manifests/fio-prueba-disco.yaml
+# Fecha: 2026-12-21
+# Ambiente: PowerVS, POWER10, OpenShift 4.20 SNO, LVMS 4.20 (StorageClass lvms-vg1)
+# Disco: volumen PowerVS Tier 3 de ~2 TB (tope teorico 3 IOPS/GB = ~6,000 IOPS)
+# Condicion: Instana Self-Hosted corriendo al mismo tiempo en el mismo disco
+# Interpretacion: ver README.md, seccion "Pruebas de rendimiento"
+
+### 0) Preparando archivo
+  write: IOPS=660, BW=660MiB/s (693MB/s)(8192MiB/12404msec)
+### 1) Lectura aleatoria 4K
+  read: IOPS=5996, BW=23.4MiB/s (24.6MB/s)(1406MiB/60022msec)
+### 2) Escritura aleatoria 4K
+  write: IOPS=5970, BW=23.3MiB/s (24.5MB/s)(1400MiB/60022msec)
+### 3) Mixta 70/30 4K
+  read: IOPS=4220, BW=16.5MiB/s (17.3MB/s)(989MiB/60022msec)
+  write: IOPS=1810, BW=7242KiB/s (7415kB/s)(424MiB/60022msec)
+### 4) Lectura secuencial 1M
+  read: IOPS=5954, BW=5954MiB/s (6243MB/s)(349GiB/60003msec)
+### 5) Escritura secuencial 1M
+  write: IOPS=3934, BW=3935MiB/s (4126MB/s)(231GiB/60004msec)
+### 6) fsync (estilo etcd/Kafka)
+    sync percentiles (usec):
+     |  1.00th=[  174],  5.00th=[  188], 10.00th=[  196], 20.00th=[  210],
+     | 30.00th=[  229], 40.00th=[  269], 50.00th=[  652], 60.00th=[  676],
+     | 70.00th=[  693], 80.00th=[  717], 90.00th=[  775], 95.00th=[  898],
+     | 99.00th=[ 1647], 99.50th=[ 1844], 99.90th=[ 3687], 99.95th=[ 6783],
+     | 99.99th=[ 9241]
+### FIN
