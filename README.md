@@ -283,18 +283,18 @@ oc get packagemanifests -n openshift-marketplace lvms-operator -o jsonpath='{.st
 2. **Canal:** `stable-4.20`. **Espacio de nombres:** el **recomendado por el operador**, `openshift-lvm-storage`. **Supervisión:** activada. **Aprobación:** Automática (en producción, Manual).
 3. Esperar a que diga "Listo para usar".
 
-> 📸 **Captura:** `img/01-catalogo-lvms.png`: búsqueda de "LVM Storage" en el catálogo
+![búsqueda de "LVM Storage" en el catálogo](img/01-catalogo-lvms.png)
 
-> 📸 **Captura:** `img/02-instalar-lvms.png`: formulario con canal, namespace recomendado y aprobación
+![formulario con canal, namespace recomendado y aprobación](img/02-instalar-lvms.png)
 
-> 📸 **Captura:** `img/03-lvms-instalado.png`: operador instalado y "Crear LVMCluster"
+![operador instalado y "Crear LVMCluster"](img/03-lvms-instalado.png)
 
 > ⚠️ **No asumas el namespace.** En versiones anteriores era `openshift-storage`; en 4.20 el recomendado es `openshift-lvm-storage`. Usa siempre el que proponga el operador.
 
 ### 1.3 Crear el LVMCluster
 En el operador → pestaña **LVMCluster** → **Crear LVMCluster** → **Vista YAML** → pegar `manifests/lvmcluster.yaml` con tu WWID.
 
-> 📸 **Captura:** `img/04-lvmcluster-yaml.png`: YAML del LVMCluster
+![YAML del LVMCluster](img/04-lvmcluster-yaml.png)
 
 Se le da la **ruta multipath explícita** (`/dev/mapper/<WWID>`). Si se deja que LVMS busque discos solo, podría ver cada camino (`sdc`, `sdf`, `sdi`…) como un disco distinto.
 
@@ -304,7 +304,7 @@ oc get lvmcluster -n openshift-lvm-storage        # STATUS: Ready
 oc get pods -n openshift-lvm-storage              # lvms-operator y vg-manager en Running
 oc get sc                                         # lvms-vg1 (default)
 ```
-> 📸 **Captura:** `img/05-lvmcluster-ready.png`: LVMCluster en estado Ready
+![LVMCluster en estado Ready](img/05-lvmcluster-ready.png)
 
 **Prueba de escritura:** crea un PVC y un pod que escriba en él. Con `oc logs` debe verse el texto y un `df` del volumen montado desde `/dev/mapper/vg1-…`. Después borra el proyecto y **regresa a `default`**:
 ```bash
@@ -403,7 +403,7 @@ oc whoami --show-server       # debe ser TU cluster
 cp ~/Downloads/verificar-imagenes.sh .
 /opt/homebrew/bin/bash ./verificar-imagenes.sh
 ```
-> 📸 **Captura:** `img/06-verificar-imagenes.png`: verificación de imágenes, todas en ✅
+![verificación de imágenes, todas en ✅](img/06-verificar-imagenes.png)
 
 > 📝 **Nota sobre esta captura:** se tomó al final, ya con Instana instalado, y en ese momento varias consultas al registro regresaron ⚠️. No es un problema de las imágenes: todas están corriendo en el cluster, así que sí existen y son ppc64le. **En una instalación normal, antes de empezar, todas deben salir en ✅.** Si a ti te sale ⚠️, revisa tu `DOWNLOAD_KEY` y tu conexión al registro antes de seguir.
 
@@ -467,17 +467,17 @@ oc get pods,pvc -n <namespace>
 ```
 > 💡 **`Bound` es el estado final y correcto de un PVC**, no un estado de espera. Lo que se espera es que el **pod** esté `Running` y listo (`1/1`, `2/2`…).
 
-> 📸 **Captura:** `img/07-postgres.png`: Postgres en estado healthy
+![Postgres en estado healthy](img/07-postgres.png)
 
-> 📸 **Captura:** `img/08-elasticsearch.png`: Elasticsearch green
+![Elasticsearch green](img/08-elasticsearch.png)
 
-> 📸 **Captura:** `img/09-kafka.png`: Kafka READY
+![Kafka READY](img/09-kafka.png)
 
-> 📸 **Captura:** `img/10-cassandra.png`: Cassandra Ready
+![Cassandra Ready](img/10-cassandra.png)
 
-> 📸 **Captura:** `img/11-clickhouse.png`: ClickHouse Completed
+![ClickHouse Completed](img/11-clickhouse.png)
 
-> 📸 **Captura:** `img/12-beeinstana.png`: pods de BeeInstana en Running
+![pods de BeeInstana en Running](img/12-beeinstana.png)
 
 **Si un pod entra en `CrashLoopBackOff`:**
 ```bash
@@ -511,7 +511,7 @@ oc get core -n instana-core
 oc get unit -n instana-units
 oc get routes -n instana-core      # ui-client-ssl, ui-client-tenant, acceptor
 ```
-> 📸 **Captura:** `img/13-instalacion-exitosa.png`: estado final del backend (Core, Unit y rutas)
+![estado final del backend (Core, Unit y rutas)](img/13-instalacion-exitosa.png)
 
 > 💡 Si el script se rinde por tiempo (*Timed out … componentsStatus*), no significa que falló: busca qué pod no está `Running`, corrige y vuelve a correr `backend apply`. Es seguro repetirlo.
 
@@ -525,7 +525,7 @@ En tu laptop, agrega a `/etc/hosts` (con la **IP con la que llegas al cluster**,
 ```
 Abre **https://unit0-power.instana.apps.sno.power.lab**, acepta el certificado autofirmado y entra con `admin@instana.local` y tu contraseña.
 
-> 📸 **Captura:** `img/14-login-instana.png`: pantalla de login de Instana
+![pantalla de login de Instana](img/14-login-instana.png)
 
 > 📸 **Captura:** `img/15-tenant-ready.png`: "Your tenant unit is ready"
 
