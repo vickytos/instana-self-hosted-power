@@ -5,7 +5,8 @@
 > **Guía de laboratorio basada en una instalación real (diciembre de 2026).** No es documentación oficial de IBM ni de Red Hat.
 > Perfil **demo / PoC**: un solo nodo, sin alta disponibilidad. Para producción, revisa la sección [PoC vs. producción](#25-poc-vs-producción).
 >
-> **Parte 1** (instalar OpenShift SNO en PowerVS sin consola ni ISO): ver la guía anterior de este repositorio.
+> **Punto de partida:** un OpenShift 4.x en Power (ppc64le) ya funcionando, con acceso de `cluster-admin`. En un cliente, normalmente ese OpenShift lo entrega el cliente y esta guía empieza ahí.
+> ¿No tienes uno y quieres armar tu propio laboratorio? La **Parte 1** explica cómo instalar OpenShift Single Node en PowerVS sin consola ni ISO.
 >
 > Autora: Vicky ([@vickytos](https://github.com/vickytos)) · Hecho con muchas horas de troubleshooting 💜
 
@@ -40,6 +41,7 @@
 | `manifests/lvmcluster.yaml` | LVMCluster para LVMS sobre un LUN SAN multipath |
 | `manifests/99-master-mss-clamp.yaml` | MachineConfig que corrige el "agujero negro" de MTU en PowerVS |
 | `manifests/fio-prueba-disco.yaml` | Prueba de rendimiento del disco (IOPS, MB/s y fsync) |
+| `resultados/` | Salidas crudas de las pruebas de rendimiento, con fecha |
 | `.gitignore` | Evita subir llaves, contraseñas y credenciales |
 
 ---
@@ -282,7 +284,9 @@ oc get packagemanifests -n openshift-marketplace lvms-operator -o jsonpath='{.st
 3. Esperar a que diga "Listo para usar".
 
 > 📸 **Captura:** `img/01-catalogo-lvms.png`: búsqueda de "LVM Storage" en el catálogo
+
 > 📸 **Captura:** `img/02-instalar-lvms.png`: formulario con canal, namespace recomendado y aprobación
+
 > 📸 **Captura:** `img/03-lvms-instalado.png`: operador instalado y "Crear LVMCluster"
 
 > ⚠️ **No asumas el namespace.** En versiones anteriores era `openshift-storage`; en 4.20 el recomendado es `openshift-lvm-storage`. Usa siempre el que proponga el operador.
@@ -300,7 +304,7 @@ oc get lvmcluster -n openshift-lvm-storage        # STATUS: Ready
 oc get pods -n openshift-lvm-storage              # lvms-operator y vg-manager en Running
 oc get sc                                         # lvms-vg1 (default)
 ```
-> 📸 **Captura:** `img/05-lvmcluster-ready.png`
+> 📸 **Captura:** `img/05-lvmcluster-ready.png`: LVMCluster en estado Ready
 
 **Prueba de escritura:** crea un PVC y un pod que escriba en él. Con `oc logs` debe verse el texto y un `df` del volumen montado desde `/dev/mapper/vg1-…`. Después borra el proyecto y **regresa a `default`**:
 ```bash
@@ -399,7 +403,9 @@ oc whoami --show-server       # debe ser TU cluster
 cp ~/Downloads/verificar-imagenes.sh .
 /opt/homebrew/bin/bash ./verificar-imagenes.sh
 ```
-> 📸 **Captura:** `img/06-verificar-imagenes.png`
+> 📸 **Captura:** `img/06-verificar-imagenes.png`: verificación de imágenes, todas en ✅
+
+> 📝 **Nota sobre esta captura:** se tomó al final, ya con Instana instalado, y en ese momento varias consultas al registro regresaron ⚠️. No es un problema de las imágenes: todas están corriendo en el cluster, así que sí existen y son ppc64le. **En una instalación normal, antes de empezar, todas deben salir en ✅.** Si a ti te sale ⚠️, revisa tu `DOWNLOAD_KEY` y tu conexión al registro antes de seguir.
 
 Todas deben salir con ✅. **Lo que se encontró en diciembre de 2026** al comparar los tags por defecto del repo con los de `POWER.md`:
 
@@ -461,7 +467,17 @@ oc get pods,pvc -n <namespace>
 ```
 > 💡 **`Bound` es el estado final y correcto de un PVC**, no un estado de espera. Lo que se espera es que el **pod** esté `Running` y listo (`1/1`, `2/2`…).
 
-> 📸 **Capturas:** `img/07-postgres.png` … `img/12-beeinstana.png` (una por datastore)
+> 📸 **Captura:** `img/07-postgres.png`: Postgres en estado healthy
+
+> 📸 **Captura:** `img/08-elasticsearch.png`: Elasticsearch green
+
+> 📸 **Captura:** `img/09-kafka.png`: Kafka READY
+
+> 📸 **Captura:** `img/10-cassandra.png`: Cassandra Ready
+
+> 📸 **Captura:** `img/11-clickhouse.png`: ClickHouse Completed
+
+> 📸 **Captura:** `img/12-beeinstana.png`: pods de BeeInstana en Running
 
 **Si un pod entra en `CrashLoopBackOff`:**
 ```bash
@@ -495,7 +511,7 @@ oc get core -n instana-core
 oc get unit -n instana-units
 oc get routes -n instana-core      # ui-client-ssl, ui-client-tenant, acceptor
 ```
-> 📸 **Captura:** `img/13-instalacion-exitosa.png`
+> 📸 **Captura:** `img/13-instalacion-exitosa.png`: estado final del backend (Core, Unit y rutas)
 
 > 💡 Si el script se rinde por tiempo (*Timed out … componentsStatus*), no significa que falló: busca qué pod no está `Running`, corrige y vuelve a correr `backend apply`. Es seguro repetirlo.
 
@@ -509,7 +525,8 @@ En tu laptop, agrega a `/etc/hosts` (con la **IP con la que llegas al cluster**,
 ```
 Abre **https://unit0-power.instana.apps.sno.power.lab**, acepta el certificado autofirmado y entra con `admin@instana.local` y tu contraseña.
 
-> 📸 **Captura:** `img/14-login-instana.png`
+> 📸 **Captura:** `img/14-login-instana.png`: pantalla de login de Instana
+
 > 📸 **Captura:** `img/15-tenant-ready.png`: "Your tenant unit is ready"
 
 ---
@@ -585,7 +602,7 @@ oc delete project prueba-fio
 oc project default
 ```
 
-**Resultados medidos** (volumen PowerVS Tier 3 de ~2 TB, LVMS, con Instana corriendo al mismo tiempo, diciembre 2026):
+**Resultados medidos** (volumen PowerVS Tier 3 de ~2 TB, LVMS, con Instana corriendo al mismo tiempo, diciembre 2026; salida completa en [`resultados/fio-2026-12-21.txt`](resultados/fio-2026-12-21.txt)):
 
 | Prueba | Requisito demo | Requisito prod Small | Medido | ¿Cumple? |
 |---|---|---|---|---|
