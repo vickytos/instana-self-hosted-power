@@ -117,6 +117,20 @@ Reparto del disco por tipo de dato:
 >
 > ⚠️ **Suma lo que consume OpenShift.** Un SNO usa varios cores y unos 16-32 GB solo para la plataforma. Standard Edition corre sobre k3s, que es mucho más ligero.
 
+#### Requerimiento para una PoC en Power (medido, no copiado de x86)
+
+IBM no publica una tabla de Instana para Power, así que esta se armó **midiendo en el ambiente de esta guía**: OpenShift SNO con Instana más su propio agente instalado (Instana monitoreándose a sí mismo), durante más de 24 horas, en diciembre de 2026. El detalle está en [Consumo real](#consumo-real-con-instana-corriendo).
+
+| Recurso | Medido | **Mínimo para PoC en Power** | Por qué |
+|---|---|---|---|
+| CPU | Promedio **9.5** cores físicos, pico **11.3** (`lparstat`, physc) | **12 cores de entitlement**, shared *uncapped*, con al menos **16 procesadores virtuales**, SMT8 | El entitlement cubre el promedio con margen; *uncapped* deja absorber picos (pico + 30% ≈ 15 cores) |
+| RAM | Pico de **129 GB** usados en el nodo; Instana aparta **~247 GB** en *requests* | **256 GB** | Si el nodo no tiene libre lo que piden los *requests*, OpenShift no arranca los pods, aunque el consumo real sea menor |
+| Disco | ~6,000 IOPS (Tier 3), fsync p99 de 1.6 ms | **1.5-2 TB**, al menos **3,000 IOPS** | Ver [Pruebas de rendimiento](#pruebas-de-rendimiento) |
+
+> ⚠️ **Esto es una PoC con carga ligera:** un solo host monitoreado (el propio OpenShift, ~170 contenedores). Cada host, aplicación, traza o log que agregues sube el consumo. Para un cliente, mide con su carga antes de pasar a producción.
+>
+> 💡 **¿Se puede con menos RAM?** Probablemente sí, bajando los *requests* de memoria en los `custom-values.yaml`. Todavía no está probado en esta guía.
+
 ### 2.2 Almacenamiento
 
 - Se necesita una **StorageClass predeterminada** (el script de IBM lo valida). Aquí usamos **LVM Storage (LVMS)** sobre un LUN dedicado.
@@ -620,17 +634,43 @@ oc project default
 > - **Si se necesitan más IOPS**, se puede cambiar el volumen a Tier 1 (10 IOPS/GB, ~20,000 IOPS) en caliente desde el portal de PowerVS, o repartir los datos en varios volúmenes.
 
 ### Consumo real con Instana corriendo
-```bash
-oc adm top node
-oc describe node sno | grep -A10 "Allocated resources"
-oc debug node/sno -- chroot /host lvs | grep -E "LV|thin-pool"
-```
 
-| Recurso | Doc (demo) | Medido |
-|---|---|---|
-| CPU | 16 cores | _pendiente_ |
-| RAM | 64 GB | _pendiente_ |
-| Disco usado (thin pool) | 1.45 TB asignados | _pendiente_ |
+Se midió dos veces: **en reposo** (Instana sin nada que monitorear) y **con el agente de Instana instalado en el mismo OpenShift**, después de más de 24 horas. Salida completa en [`resultados/consumo-2026-12-23.txt`](resultados/consumo-2026-12-23.txt).
+
+**Tres fuentes, porque cada una mide algo distinto:**
+
+1. **Prometheus de OpenShift** (consola → *Observe → Metrics*): pico y promedio de 24 h, en CPUs de Kubernetes (hilos).
+   ```
+   max_over_time(sum(rate(container_cpu_usage_seconds_total{namespace=~"instana-.*",container!=""}[5m]))[24h:5m])
+   avg_over_time(sum(rate(container_cpu_usage_seconds_total{namespace=~"instana-.*",container!=""}[5m]))[24h:5m])
+   max_over_time(sum(container_memory_working_set_bytes{namespace=~"instana-.*",container!=""})[24h:5m]) / 1024^3
+   max_over_time(sum(rate(node_cpu_seconds_total{mode!="idle"}[5m]))[24h:5m])
+   max_over_time((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes)[24h:5m]) / 1024^3
+   ```
+2. **`lparstat`**: cores **físicos** de POWER10 que consume la LPAR (columna `physc`). Es el dato que importa en Power. Son 30 muestras de 1 minuto:
+   ```bash
+   oc debug node/sno -- chroot /host lparstat 60 30
+   ```
+3. **Requests**, lo que los pods apartan aunque no lo usen:
+   ```bash
+   oc describe node sno | grep -A8 "Allocated resources"
+   ```
+
+| Métrica | Doc (demo, x86) | En reposo | Con agente (24 h) |
+|---|---|---|---|
+| CPU de Instana (hilos de Kubernetes) | 16 cores | — | promedio **9.9**, pico **11.78** |
+| CPU del nodo completo (hilos) | — | 5.2 (instantáneo) | pico **33.92** |
+| **Cores físicos POWER10 (`physc`)** | — | 6.0-7.4 | promedio **9.5**, pico **11.3** (58 muestras) |
+| Memoria de Instana | 64 GB | — | pico **93.45 GB** |
+| Memoria del nodo completo | — | ~94 GB | pico **128.9 GB** |
+| CPU apartada (*requests*) | — | 74 hilos (~9.25 cores físicos) | igual |
+| Memoria apartada (*requests*) | — | **~247 GB** | igual |
+
+> 🔍 **Lo que dicen los números:**
+> - **Instana trabaja parejo.** El pico de CPU es solo ~19% más que el promedio, sin picos violentos.
+> - **OpenShift pesa.** El nodo completo usa casi 3 veces la CPU de Instana y ~35 GB más de RAM (etcd, API, red OVN, monitoreo, el propio agente). En Standard Edition sobre k3s esto pesa mucho menos.
+> - **En Power se dimensiona por `physc`, no por hilos.** En esta carga, el pico del nodo fue de 33.9 hilos contra 11.3 cores físicos, unos 3 hilos por core. Con SMT8 y procesador compartido, un core cuenta como ocupado aunque solo trabaje una parte de sus 8 hilos.
+> - **La RAM la deciden los *requests*.** El consumo real (129 GB) cabría en menos, pero los ~247 GB apartados obligan a una LPAR de 256 GB con los valores actuales.
 
 ### Cómo leer los números de `fio`
 - **IOPS:** cuántas operaciones individuales por segundo (🚗 cuántos coches pasan). Importa para las bases de datos.
@@ -711,8 +751,9 @@ oc debug node/sno -- chroot /host lvs | grep -E "LV|thin-pool"
 ## Siguientes pasos
 
 - [x] Resultados de `fio`
-- [ ] Consumo real de Instana (tabla "doc vs. medido")
-- [ ] Agente de Instana en el propio OpenShift (Instana monitoreando la plataforma donde vive)
+- [x] Consumo real de Instana (tabla "doc vs. medido")
+- [x] Agente de Instana en el propio OpenShift (Instana monitoreando la plataforma donde vive)
+- [ ] Probar una PoC con menos RAM bajando los *requests* de memoria
 - [ ] App de demo (Flutter + ACE + MQ) en **otro** cluster, monitoreada de punta a punta
 - [ ] EUM móvil (requiere habilitar el acceptor `eum` con su Route, igual que OTLP)
 - [ ] Usuario propio en OpenShift y eliminar `kubeadmin`
